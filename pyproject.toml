@@ -16,6 +16,9 @@ jupyter-fsspec = "^0.4.1"
 [tool.poetry.scripts]
 jupyter-dart = "start-jupyter:main"
 
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.2"
+
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"

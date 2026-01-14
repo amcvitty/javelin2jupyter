@@ -30,11 +30,16 @@ Example usage::
         data = f.read()
 
     # URL-style access (useful for jupyter-fs)
-    with fsspec.open("dart://mydb@localhost:8000/path/to/file.json", "r") as f:
+    # Format: dart://host:port/database:subdbs/path/to/file
+    with fsspec.open("dart://localhost:8000/mydb/path/to/file.json", "r") as f:
+        data = f.read()
+
+    # URL with subdbs (semicolon-separated, searched in order)
+    with fsspec.open("dart://localhost:8000/mydb:prod;user/path/to/file.json", "r") as f:
         data = f.read()
 
     # URL with query parameters
-    with fsspec.open("dart://mydb@localhost:8000/file.json?token=xxx&subdb=dev", "r") as f:
+    with fsspec.open("dart://localhost:8000/mydb:prod/file.json?token=xxx&subdb=dev", "r") as f:
         data = f.read()
 
     # Time-travel (read historical state)

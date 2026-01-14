@@ -47,6 +47,14 @@ class DartFileSystem(AbstractFileSystem):
     ['config/', 'data/']
     >>> content = fs.cat("config/settings.json")
     >>> fs.pipe("data/new.json", b'{"key": "value"}')
+
+    URL-style access (for jupyter-fs):
+    >>> # Format: dart://host:port/database:subdbs/path
+    >>> with fsspec.open("dart://localhost:8000/mydb/file.json") as f:
+    ...     data = f.read()
+    >>> # With multiple subdbs (searched in order):
+    >>> with fsspec.open("dart://localhost:8000/mydb:prod;user/file.json") as f:
+    ...     data = f.read()
     """
 
     protocol = "dart"
@@ -76,27 +84,35 @@ class DartFileSystem(AbstractFileSystem):
     def _get_kwargs_from_urls(cls, path: str) -> dict[str, Any]:
         """Parse dart:// URL into filesystem kwargs.
 
-        Supports formats:
-        - dart://database@host:port/path/to/file
-        - dart://database@host/path/to/file  (defaults to port 8000)
-        - dart://host:port/path/to/file  (defaults to database "default")
-        - dart://host/path/to/file
+        URL format:
+            dart://host:port/database:subdbs/path/to/file
+
+        Where:
+        - host:port - server address (port defaults to 8000)
+        - database - database name (required)
+        - subdbs - semicolon-separated list of subdbs to search (optional, defaults to "prod")
+        - path/to/file - the file path within the database
+
+        Examples:
+        - dart://localhost:8000/mydb/path/to/file.json
+        - dart://localhost:8000/mydb:prod/path/to/file.json
+        - dart://localhost:8000/mydb:prod;user/path/to/file.json
+        - dart://localhost/mydb:prod;user/path/to/file.json  (port defaults to 8000)
 
         Query parameters are supported:
-        - ?token=xxx
-        - ?subdb=xxx
-        - ?subdbs=a,b,c
-        - ?as_of=2024-01-01T00:00:00Z
+        - ?token=xxx - authentication token
+        - ?subdb=xxx - target subdb for writes
+        - ?as_of=2024-01-01T00:00:00Z - time-travel queries
 
         Parameters
         ----------
         path : str
-            The full URL (e.g., "dart://mydb@localhost:8000/path/file.json")
+            The full URL (e.g., "dart://localhost:8000/mydb:prod;user/path/file.json")
 
         Returns
         -------
         dict
-            Dictionary with 'base_url', 'database', and file 'path',
+            Dictionary with 'base_url', 'database', 'subdbs', and file 'path',
             plus any query parameters
         """
         from urllib.parse import parse_qs, urlparse
@@ -107,37 +123,50 @@ class DartFileSystem(AbstractFileSystem):
         if parsed.scheme != "dart":
             raise ValueError(f"Expected dart:// URL, got {parsed.scheme}://")
 
-        # Extract database from netloc (format: database@host:port or host:port)
+        # Extract host and port from netloc
         netloc = parsed.netloc
-        if "@" in netloc:
-            database, host_port = netloc.split("@", 1)
-        else:
-            # No database specified, use default
-            database = "default"
-            host_port = netloc
-
-        # Extract host and port
-        if ":" in host_port:
-            host, port = host_port.rsplit(":", 1)
+        if ":" in netloc:
+            host, port_str = netloc.rsplit(":", 1)
             try:
-                port = int(port)
+                port = int(port_str)
             except ValueError:
-                raise ValueError(f"Invalid port: {port}")
+                raise ValueError(f"Invalid port: {port_str}")
         else:
-            host = host_port
+            host = netloc
             port = 8000  # Default port
+
+        if not host:
+            raise ValueError("Host is required in dart:// URL")
 
         # Build base_url
         base_url = f"http://{host}:{port}"
 
-        # Extract file path (remove leading slash)
-        file_path = parsed.path.lstrip("/")
+        # Parse path: first segment is database[:subdbs], rest is file path
+        url_path = parsed.path.lstrip("/")
+        if not url_path:
+            raise ValueError("Database name is required in path (e.g., dart://host/dbname/...)")
+
+        path_parts = url_path.split("/", 1)
+        db_spec = path_parts[0]
+        file_path = path_parts[1] if len(path_parts) > 1 else ""
+
+        # Parse database:subdbs
+        if ":" in db_spec:
+            database, subdbs_str = db_spec.split(":", 1)
+            subdbs = subdbs_str.split(";") if subdbs_str else ["prod"]
+        else:
+            database = db_spec
+            subdbs = ["prod"]
+
+        if not database:
+            raise ValueError("Database name cannot be empty")
 
         # Parse query parameters
         query_params = parse_qs(parsed.query)
         kwargs = {
             "base_url": base_url,
             "database": database,
+            "subdbs": subdbs,
             "path": file_path,
         }
 
@@ -146,12 +175,39 @@ class DartFileSystem(AbstractFileSystem):
             kwargs["token"] = query_params["token"][0]
         if "subdb" in query_params:
             kwargs["subdb"] = query_params["subdb"][0]
-        if "subdbs" in query_params:
-            kwargs["subdbs"] = query_params["subdbs"][0].split(",")
         if "as_of" in query_params:
             kwargs["as_of"] = query_params["as_of"][0]
 
         return kwargs
+
+    @classmethod
+    def _strip_protocol(cls, path: str) -> str:
+        """Strip protocol and connection info from URL, returning only file path.
+
+        fsspec calls this method separately from _get_kwargs_from_urls to get
+        the file path for operations like open(), cat(), etc.
+
+        Parameters
+        ----------
+        path : str
+            Full URL like "dart://host:port/database/path/to/file"
+
+        Returns
+        -------
+        str
+            Just the file path portion (e.g., "path/to/file")
+        """
+        # If it doesn't look like a dart:// URL, return as-is
+        if not path.startswith("dart://"):
+            return path
+
+        # Reuse _get_kwargs_from_urls to parse the URL consistently
+        try:
+            kwargs = cls._get_kwargs_from_urls(path)
+            return kwargs.get("path", "")
+        except ValueError:
+            # If parsing fails, fall back to parent behavior
+            return super()._strip_protocol(path)
 
     def _handle_response(self, response: requests.Response) -> dict[str, Any]:
         """Handle HTTP response, raising appropriate exceptions for errors."""

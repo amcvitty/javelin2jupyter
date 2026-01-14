@@ -1,0 +1,19 @@
+{
+  "resources": [
+    {
+      "name": "DartDB Production",
+      "url": "dart://mydb@localhost:8000",
+      "preferred_dir": "/"
+    },
+    {
+      "name": "DartDB Development",
+      "url": "dart://mydb@localhost:8000?subdb=dev",
+      "preferred_dir": "/"
+    },
+    {
+      "name": "DartDB with Auth",
+      "url": "dart://mydb@localhost:8000?token=your-jwt-token-here",
+      "preferred_dir": "/"
+    }
+  ]
+}

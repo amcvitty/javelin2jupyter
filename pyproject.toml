@@ -1,0 +1,21 @@
+[tool.poetry]
+name = "dart2jupyter"
+version = "0.1.0"
+description = "JupyterLab with DartSource file system"
+authors = ["Andy McVitty <andy.mcvitty@gmail.com>"]
+readme = "README.md"
+packages = [{include = "dartfs"}]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+jupyterlab = "^4.5.2"
+jupyter-fs = {extras = ["fsspec"], version = "^1.1.2"}
+fsspec = "^2024.10.0"
+jupyter-fsspec = "^0.4.1"
+
+[tool.poetry.scripts]
+jupyter-dart = "start-jupyter:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

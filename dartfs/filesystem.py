@@ -415,6 +415,20 @@ class DartFileSystem(AbstractFileSystem):
         response = self._session.delete(url, params=params)
         self._handle_response(response)
 
+    def cp_file(self, path1: str, path2: str, **kwargs) -> None:
+        """Copy a file from one location to another.
+
+        Parameters
+        ----------
+        path1 : str
+            Source path
+        path2 : str
+            Destination path
+        """
+        # Read the source file and write to destination
+        content = self.cat_file(path1)
+        self.pipe_file(path2, content)
+
     def mkdir(self, path: str, create_parents: bool = True, **kwargs) -> None:
         """Create a directory.
 

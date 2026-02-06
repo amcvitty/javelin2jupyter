@@ -1,10 +1,12 @@
-"""DartDB fsspec filesystem.
+"""DartDB fsspec filesystem and import hook.
 
-This module provides an fsspec-compatible filesystem that uses the
-DartDB REST API as a backend. It allows standard file operations
-(ls, cat, pipe, rm, open) against a DartDB database.
+This module provides:
+1. An fsspec-compatible filesystem that uses the DartDB REST API as a backend
+2. A Python import hook for loading modules directly from DartDB
 
-Example usage::
+Filesystem Example
+------------------
+::
 
     import fsspec
 
@@ -34,21 +36,35 @@ Example usage::
     with fsspec.open("dart://localhost:8000/mydb/path/to/file.json", "r") as f:
         data = f.read()
 
-    # URL with subdbs (semicolon-separated, searched in order)
-    with fsspec.open("dart://localhost:8000/mydb:prod;user/path/to/file.json", "r") as f:
-        data = f.read()
+Import Hook Example
+-------------------
+::
 
-    # URL with query parameters
-    with fsspec.open("dart://localhost:8000/mydb:prod/file.json?token=xxx&subdb=dev", "r") as f:
-        data = f.read()
+    from dartfs import configure_importer, install_importer
 
-    # Time-travel (read historical state)
-    fs_old = fsspec.filesystem(
-        "dart",
+    # Configure the DartDB connection
+    configure_importer(
         base_url="http://localhost:8000",
-        database="mydb",
-        as_of="2024-01-01T00:00:00Z"
+        token="your-jwt-token",
     )
+
+    # Install the import hook
+    install_importer()
+
+    # Now you can import from DartDB!
+    # Format: dart.<database>.<path>.<module>
+    import dart.mydb.utils.helpers
+    from dart.mydb.models import User
+
+    # The path maps to: /utils/helpers.py in database "mydb"
+
+Jupyter Kernel
+--------------
+Install a Jupyter kernel that automatically enables dart imports::
+
+    python -m dartfs.kernel install --base-url http://localhost:8000
+
+Then select "Python (DartDB)" kernel in Jupyter.
 """
 
 from fsspec import register_implementation
@@ -62,16 +78,35 @@ from .exceptions import (
 )
 from .file import DartFile
 from .filesystem import DartFileSystem
+from .importer import (
+    clear_cache as clear_importer_cache,
+    configure as configure_importer,
+    install as install_importer,
+    is_installed as is_importer_installed,
+    uninstall as uninstall_importer,
+)
+from .kernel import install_kernel, uninstall_kernel
 
 # Register the filesystem with fsspec
 register_implementation("dart", DartFileSystem)
 
 __all__ = [
+    # Filesystem
     "DartFileSystem",
     "DartFile",
+    # Exceptions
     "DartFSError",
     "DartAuthenticationError",
     "DartPermissionError",
     "DartNotFoundError",
     "DartIOError",
+    # Import hook
+    "configure_importer",
+    "install_importer",
+    "uninstall_importer",
+    "is_importer_installed",
+    "clear_importer_cache",
+    # Jupyter kernel
+    "install_kernel",
+    "uninstall_kernel",
 ]
